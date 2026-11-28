@@ -158,6 +158,10 @@ export const S = computed(() => {
 
 /* ==================== 台账筛选 + 排序（computed） ==================== */
 export function rowDate(r){ return r[ST.basis] || r.openTime || r.deadline || ''; }
+/* 负责人筛选的「未指定」哨兵值：用空字符串会与「全部负责人」冲突，
+   真实姓名也不会是这个值；筛选时按 lead 为空匹配。 */
+export const LEAD_UNASSIGNED = '__unassigned__';
+
 export const scopedRows = computed(() => {
   let arr = ST.rows.slice();
   // 日期区间过滤（按 ST.basis 取字段，YYYY-MM-DD 字符串字典序即时间序）
@@ -186,7 +190,8 @@ export const scopedRows = computed(() => {
   const f = ST.f, kw = f.kw.trim().toLowerCase();
   if(kw) arr = arr.filter(r => [r.projectName, r.bidNo, r.owner, r.winner, r.lead, r.remark, r.pkg]
     .some(v => String(v||'').toLowerCase().includes(kw)));
-  if(f.lead) arr = arr.filter(r => (r.lead||'') === f.lead);
+  if(f.lead === LEAD_UNASSIGNED) arr = arr.filter(r => !(r.lead||'').trim());
+  else if(f.lead) arr = arr.filter(r => (r.lead||'') === f.lead);
   if(f.result){
     /* 支持组合值（如 未中标|废标|流标），与标源总览的跳转口径一致 */
     const want = String(f.result).split('|');

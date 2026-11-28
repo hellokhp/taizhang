@@ -39,7 +39,7 @@ if __package__ in (None, ''):
 
 from . import (config, db, ai_signal, materialize, db_writer, schema,        # noqa: E402
                ai_prompt_store, format_sig, feedback)
-from .. import shared_config                                                # noqa: E402
+from .. import shared_config, llm_config                                    # noqa: E402
 
 logging.basicConfig(
     level=logging.INFO,
@@ -104,17 +104,10 @@ def _fail(task_id, msg, attempts=None):
 
 
 def _safe_error(msg):
-    """异常堆栈脱敏：不打印 API Key、Redis 密码、投标文件内容。"""
-    s = str(msg or '')[:2000]
-    for secret in (os.environ.get('DASHSCOPE_API_KEY', ''),
-                   os.environ.get('DEEPSEEK_API_KEY', ''),
-                   os.environ.get('WORKBUDDY_API_KEY', ''),
-                   os.environ.get('LLM_API_KEY', ''),
-                   os.environ.get('LLM_VISION_API_KEY', ''),
-                   os.environ.get('REDIS_PASSWORD', ''),
-                   shared_config.pg_password()):
-        if secret and len(secret) > 4:
-            s = s.replace(secret, '***')
+    """异常堆栈脱敏：密钥清单统一由 llm_config 维护，这里只补非 LLM 密钥。"""
+    s = llm_config.mask_secrets(
+        msg, extra=(os.environ.get('REDIS_PASSWORD', ''), shared_config.pg_password()),
+        limit=2000)
     return '\n'.join(s.splitlines()[:8])
 
 

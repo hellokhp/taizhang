@@ -15,7 +15,8 @@ export const ALERT_TYPES = [
   {k:'pay',    l:'待缴费',     tag:'待缴费',     lv:2, hint:'投标 / 履约保证金尚未缴纳'},
   {k:'refund', l:'待退费',     tag:'待退费',     lv:2, hint:'投标 / 履约保证金已缴但尚未退回'},
   /* 关注级：明细台账质量问题，仅详情页展示（看板面板的「关注」计数即这批） */
-  {k:'info',   l:'信息缺失',   tag:'信息缺失',   lv:3, minor:true, hint:'缺负责人 / 招标编号 / 开标时间'},
+  {k:'nolead', l:'负责人未指定', tag:'负责人未指定', lv:3, minor:true, hint:'待开标项目尚未指定标书负责人'},
+  {k:'info',   l:'信息缺失',   tag:'信息缺失',   lv:3, minor:true, hint:'缺招标编号 / 开标时间'},
   {k:'amount', l:'待补金额',   tag:'待补金额',   lv:3, minor:true, hint:'已中标但未填中标金额'},
   {k:'guar',   l:'保函到期',   tag:'保函到期',   lv:3, minor:true, hint:'保函 30 天内到期或已过期，需延期 / 解保'}
 ];
@@ -115,8 +116,15 @@ export function buildAlerts(rows, opt){
 
     /* 以下为「关注」级事项（信息缺失 / 待补金额 / 保函到期） */
     if(!minor) return;
-    if(!r.lead || !r.bidNo || !r.openTime){
-      const miss = [!r.lead && '负责人', !r.bidNo && '招标编号', !r.openTime && '开标时间'].filter(Boolean).join('、');
+    /* 负责人单独列一类，便于「需要处理」按类型筛选后批量指派；
+       报名后 lead 为空的项目会立即出现在这里。 */
+    if(pending && !r.lead){
+      out.push({ type:'nolead', lv:3, tag:'负责人未指定', r, d, daysPast:0,
+        reason:'待开标项目尚未指定标书负责人',
+        sub:'尚未指定标书负责人 · ' + (dateTxt ? dateTxt + ' 开标' : '未填开标时间') });
+    }
+    if(!r.bidNo || !r.openTime){
+      const miss = [!r.bidNo && '招标编号', !r.openTime && '开标时间'].filter(Boolean).join('、');
       out.push({ type:'info', lv:3, tag:'信息缺失', r, d, daysPast:0, reason:'缺少：' + miss, sub:'缺少：' + miss });
     }
     if(r.result === '中标' && !num(r.winAmount)){

@@ -106,7 +106,8 @@ python -m server.shared_config  # 打印脱敏摘要并实测连接
 
 金采网（`cfcpn`）等平台采用**两段式**采集：列表接口拿摘要 → 详情接口拿公告正文 → AI 从正文抽结构化字段 → 拼接详情页 URL 入库。
 
-- **模型配置**：复用 `server/ai_worker/.env` 的 `DASHSCOPE_API_KEY` / `DASHSCOPE_BASE_URL` / `LLM_TEXT_MODEL`（或 `LLM_API_KEY` / `LLM_BASE_URL`）。该 Key 同时供 AI 配方生成与详情解析使用，不需要第二份配置。
+- **模型配置**：复用 `server/ai_worker/.env` 的 `DASHSCOPE_API_KEY` / `DASHSCOPE_BASE_URL` / `LLM_TEXT_MODEL`（或 `LLM_API_KEY` / `LLM_BASE_URL`）。该 Key 同时供 AI 配方生成、详情解析、文件图片识别使用，不需要第二份配置。
+  > **唯一性约束**：代码侧唯一读取入口是 `server/llm_config.py`（provider 预设、base_url、默认模型、密钥脱敏清单都在这里）。新增模块请调用 `llm_config.text_config()` / `llm_config.vision_config()` / `llm_config.mask_secrets()`，不要再新增 `os.getenv('DASHSCOPE_API_KEY')` 的读取点，也不要在代码里硬编码 dashscope 地址或模型名。
 - **依赖**：`server/requirements.txt` 需包含 `openai>=1.40`、`python-dotenv>=1.0`、`pypdf>=4.0`（正文为 PDF 的站点需要）。**多套 Python 并存时，每套实际跑后端/worker 的解释器都要装**：`python -c "import pypdf"` 逐个确认。
 - **首次建表**：`python -m server.bidcrawl.cli init`（幂等，会加 `bid_item.detail jsonb` 列与 `bid_detail_ai` 缓存表），再 `import-recipes --path server/bidcrawl/recipes/cfcpn.json`。
 - **成本控制**：AI 结果按 `sha1(平台 + prompt 版本 + 清洗后正文)` 存进 `bid_detail_ai`。同一公告被多个关键词命中、以及之后每轮跑批都直接读缓存，只有**首次遇到新正文**才调用模型；详情响应本身也走 `bid_fetch_cache`（TTL 7 天）。

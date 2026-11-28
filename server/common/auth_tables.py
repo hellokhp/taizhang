@@ -217,7 +217,8 @@ def backfill_role_perms():
                   'view.files', 'view.aiSummary', 'view.bidcrawl', 'view.finance')
     follow = {'file.admin': 'view.audit', 'report.viewOthers': 'view.audit',
               'ai.generate': 'view.manage', 'ai.confirm': 'bid.edit',
-              'ai.layout': 'view.audit', 'bidcrawl.manage': 'bid.edit'}
+              'ai.layout': 'view.audit', 'bidcrawl.manage': 'bid.edit',
+              'bid.enrich': 'bid.edit'}
     with guard.lock:
         changed = False
         for r in db.execute('SELECT key, perms, field_perms, system FROM roles').fetchall():

@@ -185,6 +185,16 @@ def cmd_run(args):
           'python -m server.bidcrawl.cli job --id %s' % (job['id'], dedupe, job['id']))
 
 
+def cmd_dedupe(args):
+    """按招标编号/规范化标题清理重复；默认只预览，--apply 才写库。"""
+    from . import dedupe
+    jobs.db.init_schema()
+    out = dedupe.backfill(apply=bool(args.apply), platform_id=args.platform or '')
+    _print(out)
+    if not args.apply and out.get('dup_rows'):
+        print('预览模式：未写库。确认后加 --apply 执行清理（会先备份待删行）。')
+
+
 def cmd_job(args):
     _print(jobs.get_job(args.id) or {'error': '任务不存在'})
 
@@ -217,6 +227,11 @@ def main(argv=None):
     p.set_defaults(func=cmd_import)
 
     sub.add_parser('platforms', help='平台与配方列表').set_defaults(func=cmd_platforms)
+
+    p = sub.add_parser('dedupe', help='按招标编号/标题清理重复标讯（默认预览）')
+    p.add_argument('--apply', action='store_true', help='实际执行清理（会先备份）')
+    p.add_argument('--platform', help='只清理指定平台')
+    p.set_defaults(func=cmd_dedupe)
 
     p = sub.add_parser('probe-size', help='实测接口页宽上限')
     p.add_argument('--platform', required=True)

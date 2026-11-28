@@ -947,9 +947,8 @@ def enroll_project(username: str, project: dict, overwrite: bool = False) -> dic
     p = perm_of(username)
     ts = time.time()
     project = dict(project or {})
-    # 报名人默认成为标书负责人：否则「仅本人相关」数据范围的用户看不到自己报的名
-    if not str(project.get('lead') or '').strip():
-        project['lead'] = username
+    # 负责人不再默认填报名人：报名后统一显示为「未指定」，由投标经理在台账里指派。
+    # overwrite=True 时下方 merged 会用旧值兜底，已有负责人不会被清空。
     no = str(project.get('bidNo') or '').strip().lower()
     pkg = str(project.get('pkg') or '').strip()
     name = str(project.get('projectName') or '').strip()
@@ -1260,6 +1259,21 @@ app.include_router(bidcrawl_api_mod.build_router(current_user, {
 # 只有被授予 view.schedule / schedule.* 的角色才能查看与增删改。
 app.include_router(bidcrawl_api_mod.build_schedule_router(current_user, {
     'need': need}), dependencies=[Depends(require_module('taizhang'))])
+
+
+# ---------------- 完善项目信息（/api/taizhang/enrich/*） ----------------
+# 投标文件/网页内容解析回填：parse 只读不写，apply 走字段权限 + 审计 + 数据范围。
+# 依赖同样走 ctx 注入，避免本模块与 main 循环引用。
+from . import enrich_api as enrich_api_mod                # noqa: E402
+
+enrich_api_mod.init_tables()
+app.include_router(enrich_api_mod.build_router(current_user, {
+    'db': db, 'lock': lock, 'need': need, 'perm_of': perm_of,
+    'old_payload': old_payload, 'guard_in': guard_in,
+    'audit_write': audit_write, 'audit_diff': audit_diff,
+    'pack': pack, 'row_in_scope': row_in_scope, 'self_names': self_names,
+    'FIELD_LABELS': FIELD_LABELS,
+}), dependencies=[Depends(require_module('taizhang'))])
 
 
 # ---------------- 阶段 3：域路由挂载（新路径为主 + 旧路径兼容）----------------

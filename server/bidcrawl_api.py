@@ -720,6 +720,15 @@ def build_router(current_user, ctx):
                 'fields': out}
 
     # ---------------- 结果查询 ----------------
+    @router.post('/items/dedupe')
+    def dedupe_items(body: dict = Body(default={}), username: str = Depends(current_user)):
+        """按招标编号 / 规范化标题清理重复；默认只预览，apply=true 才写库。"""
+        _need_write(need, username)
+        from .bidcrawl import dedupe as dedupe_mod
+        return dedupe_mod.backfill(
+            apply=bool(body.get('apply')),
+            platform_id=str(body.get('platform_id') or '').strip())
+
     @router.get('/items')
     def list_items(platform_id: str = '', status: str = '', q: str = '',
                    limit: int = 100, offset: int = 0, project: int = 1,

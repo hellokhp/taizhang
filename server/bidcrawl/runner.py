@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -269,9 +270,43 @@ def _upsert(norm: dict, rec=None) -> tuple[str, int, dict]:
         return _upsert_once(norm, rec)
 
 
+def _advisory_key(platform_id: str, dedupe_hash: str) -> int:
+    """同一平台 + 同一内容指纹串行化，避免并发采集插出两条。"""
+    raw = ('%s|%s' % (platform_id, dedupe_hash)).encode('utf-8')
+    return int(hashlib.sha1(raw).hexdigest()[:12], 16)
+
+
 def _upsert_once(norm: dict, rec=None) -> tuple[str, int, dict]:
-    """返回 ('new'|'updated'|'same', item_id, diff)。"""
+    """返回 ('new'|'updated'|'same', item_id, diff)。
+
+    优先按内容指纹（招标编号/规范化标题）查已有行：命中就更新，URL 随机短码
+    变化不再产生新条目。指纹为空的老配方仍走原 url_hash 路径。
+    """
     _converge_external_id(norm, rec)
+    h = str(norm.get('dedupe_hash') or '').strip()
+    if not h:
+        return _upsert_by_url(norm)
+
+    key = _advisory_key(norm['platform_id'], h)
+    jobs.db.x('SELECT pg_advisory_lock(%s)', (key,))
+    jobs.db.commit()
+    try:
+        old = jobs.db.one(
+            'SELECT * FROM bid_item WHERE platform_id=%s AND dedupe_hash=%s '
+            'ORDER BY id LIMIT 1', (norm['platform_id'], h))
+        if old:
+            return _update_existing(old, norm, dedupe_hash=h)
+        return _upsert_by_url(norm, dedupe_hash=h)
+    finally:
+        try:
+            jobs.db.x('SELECT pg_advisory_unlock(%s)', (key,))
+            jobs.db.commit()
+        except Exception:
+            jobs.db.rollback()
+
+
+def _upsert_by_url(norm: dict, *, dedupe_hash: str = '') -> tuple[str, int, dict]:
+    """兜底入库：按 (platform_id, url_hash) 唯一键插入或更新。"""
     cols = ('platform_id', 'external_id', 'url', 'url_hash', 'title', 'buyer',
             'budget_yuan', 'fee_note', 'scope', 'doc_get_start', 'doc_get_end',
             'open_at', 'publish_at', 'region', 'source_name', 'status', 'raw', 'detail')
@@ -282,8 +317,16 @@ def _upsert_once(norm: dict, rec=None) -> tuple[str, int, dict]:
             norm.get('region'), norm.get('source_name'), norm.get('status'),
             json.dumps(norm.get('raw') or {}, ensure_ascii=False, default=str),
             json.dumps(norm.get('detail') or {}, ensure_ascii=False, default=str))
+    if dedupe_hash:
+        cols += ('dedupe_hash',)
+        vals += (dedupe_hash,)
     holders = ['%s'] * len(cols)
-    holders[-1] = '%s::jsonb'          # detail 显式转 jsonb，避免 text→jsonb 隐式转换差异
+    if dedupe_hash:
+        # 追加 dedupe_hash 后列尾是 raw/detail/hash，别再把 hash 当 jsonb
+        holders[-3] = '%s::jsonb'      # raw
+        holders[-2] = '%s::jsonb'      # detail
+    else:
+        holders[-1] = '%s::jsonb'      # detail
     cur = jobs.db.x(
         'INSERT INTO bid_item(%s) VALUES (%s) ON CONFLICT (platform_id, url_hash) '
         'DO NOTHING RETURNING id' % (', '.join(cols), ', '.join(holders)), vals)
@@ -301,17 +344,29 @@ def _upsert_once(norm: dict, rec=None) -> tuple[str, int, dict]:
                       (norm['platform_id'], norm['url_hash']))
     if not old:
         return 'same', 0, {}
+    return _update_existing(old, norm, dedupe_hash=dedupe_hash)
+
+
+def _update_existing(old: dict, norm: dict, *, dedupe_hash: str = '') -> tuple[str, int, dict]:
+    """更新已有行；URL / 指纹变化静默写回，只有业务字段变化才记 change。"""
     diff = {}
     for key in COMPARE_FIELDS:
         if not _similar(old.get(key), norm.get(key)):
             diff[key] = {'old': str(old.get(key) if old.get(key) is not None else ''),
                          'new': str(norm.get(key) if norm.get(key) is not None else '')}
-    sets = ', '.join('%s=%%s' % k for k in COMPARE_FIELDS)
-    args = ([norm.get(k) for k in COMPARE_FIELDS] +
-            [json.dumps(norm.get('detail') or {}, ensure_ascii=False, default=str),
-             old['id']])
-    jobs.db.x('UPDATE bid_item SET ' + sets +
-              ', detail=%s::jsonb, last_seen_at=now() WHERE id=%s', tuple(args))
+    sets = ['%s=%%s' % k for k in COMPARE_FIELDS]
+    args = [norm.get(k) for k in COMPARE_FIELDS]
+    # 随机短码 URL 每次不同：保留最新可用链接，但不把它算作字段变更
+    sets += ['url=%s', 'url_hash=%s', 'external_id=%s']
+    args += [norm['url'], norm['url_hash'], norm.get('external_id')]
+    sets += ['detail=%s::jsonb']
+    args += [json.dumps(norm.get('detail') or {}, ensure_ascii=False, default=str)]
+    if dedupe_hash:
+        sets += ['dedupe_hash=%s']
+        args += [dedupe_hash or old.get('dedupe_hash') or '']
+    args += [old['id']]
+    jobs.db.x('UPDATE bid_item SET ' + ', '.join(sets) +
+              ', last_seen_at=now() WHERE id=%s', tuple(args))
     if diff:
         jobs.db.x('INSERT INTO bid_item_change(item_id, change_type, diff) '
                   "VALUES (%s,'field_changed',%s::jsonb)",

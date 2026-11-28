@@ -17,6 +17,8 @@ import os
 import re
 from typing import Any
 
+from .. import llm_config
+
 # 标准字段：直接对应 bid_item 的列 / normalize_item 的输入键
 STANDARD_FIELDS = ('budget', 'fee_note', 'scope', 'doc_get_start', 'doc_get_end',
                    'open_at', 'region', 'buyer')
@@ -191,17 +193,12 @@ def _llm_client():
 
 
 def _model_name() -> str:
-    return os.environ.get('LLM_TEXT_MODEL') or 'qwen-plus'
+    return llm_config.text_config()['model']
 
 
 def _safe_error(msg: str) -> str:
-    """模型异常可能把 API Key 带进 message，落库前统一脱敏。"""
-    s = str(msg or '')
-    for key in ('LLM_API_KEY', 'DASHSCOPE_API_KEY', 'DEEPSEEK_API_KEY'):
-        secret = os.environ.get(key) or ''
-        if secret and len(secret) > 4:
-            s = s.replace(secret, '***')
-    return s[:200]
+    """模型异常可能把 API Key 带进 message；脱敏清单统一由 llm_config 维护。"""
+    return llm_config.mask_secrets(msg, limit=200)
 
 
 def call_llm(title: str, text: str, timeout_s: float = 90,

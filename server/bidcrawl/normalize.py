@@ -181,6 +181,9 @@ def normalize_item(item: dict, *, base_url: str = '', source_default: str = '',
     out['url'] = (urljoin(base_url or '', raw_url) if keep_url and raw_url else canon)
     out['url_hash'] = hashlib.sha1(canon.encode('utf-8')).hexdigest() if canon else ''
     out['external_id'] = item.get('external_id') or None
+    # 内容指纹：同一公告即使每次详情 URL 不同（随机短码），也收敛到同一条。
+    from .dedupe import item_hash, pick_bid_no
+    out['dedupe_hash'] = item_hash(out.get('title') or '', pick_bid_no(item))
     out['budget_yuan'] = parse_amount(item.get('budget'))
     for key in DATETIME_FIELDS:
         out[key] = parse_datetime(item.get(key))

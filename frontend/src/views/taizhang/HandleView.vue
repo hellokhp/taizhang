@@ -1,7 +1,7 @@
 <script setup>
 import { ref, reactive, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ST, leadOpts, openDetail, openEdit, bidFiles, filesState } from '@/stores/taizhang/bid'
+import { ST, leadOpts, openDetail, openEdit, bidFiles, filesState, LEAD_UNASSIGNED } from '@/stores/taizhang/bid'
 import { ALERT_TYPES, buildAlerts, countByType, sevOf } from '@/lib/alerts'
 import { can, canAgg, canSee } from '@/stores/common/perm'
 import { bondState, bidStatusOf } from '@/lib/fields'
@@ -22,6 +22,7 @@ const types = computed(() => ALERT_TYPES.filter(t => {
   if(t.k === 'prep') return capBid.value;
   if(t.k === 'bidfile') return capBid.value && capFile.value;
   if(t.k === 'pay' || t.k === 'refund' || t.k === 'guar') return capBond.value || capPerf.value;
+  if(t.k === 'nolead') return canSee('lead');
   if(t.k === 'info') return canSee('lead') || canSee('bidNo') || canSee('openTime');
   if(t.k === 'amount') return canAgg('winAmount');
   return true;
@@ -46,7 +47,8 @@ const all = computed(() => buildAlerts(ST.rows, {
 /* 关键词 / 负责人筛选（等级筛选之前，用于给等级下拉带全局数量） */
 const base = computed(() => all.value.filter(o => {
   const r = o.r;
-  if(f.lead && (r.lead || '') !== f.lead) return false;
+  if(f.lead === LEAD_UNASSIGNED && (r.lead || '').trim()) return false;
+  if(f.lead && f.lead !== LEAD_UNASSIGNED && (r.lead || '') !== f.lead) return false;
   const kw = f.kw.trim().toLowerCase();
   if(kw && ![r.projectName, r.bidNo, r.owner, r.pkg, r.lead]
     .some(v => String(v || '').toLowerCase().includes(kw))) return false;
@@ -153,6 +155,7 @@ function perfAmt(r){
       <input type="search" placeholder="搜索项目 / 招标编号 / 业主 / 负责人" style="width:250px;" v-model="f.kw">
       <select v-model="f.lead">
         <option value="">全部负责人</option>
+        <option :value="LEAD_UNASSIGNED">未指定</option>
         <option v-for="v in leadOpts" :key="v" :value="v">{{ v }}</option>
       </select>
       <select v-model="f.lv" title="按处理等级筛选（与看板「紧急 / 提醒 / 关注」同口径）">

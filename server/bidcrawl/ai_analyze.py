@@ -18,24 +18,14 @@ import json
 import os
 import re
 import time
-from pathlib import Path
 from urllib.parse import urlencode, urljoin, urlparse
 
 import httpx
 import jsonpath_ng
 
+from .. import llm_config
 from . import recipe as recipe_mod
 from .probe import SiteProbe
-
-# bidsummary 已在 server/ai_worker/.env 配好 DASHSCOPE_API_KEY；
-# bidcrawl 运行在 FastAPI 进程，需显式加载同一份 .env。
-try:
-    from dotenv import load_dotenv
-    _env_path = Path(__file__).resolve().parent.parent / 'ai_worker' / '.env'
-    if _env_path.exists():
-        load_dotenv(_env_path, override=False)
-except Exception:
-    pass
 
 DEFAULT_KEYWORD = '招标'
 
@@ -96,25 +86,20 @@ AI_FALLBACK_REGEX = {
 
 # ---------------------------------------------------------------- LLM 基础设施
 def _llm_available() -> tuple[bool, str]:
-    key = (os.environ.get('LLM_API_KEY') or os.environ.get('DASHSCOPE_API_KEY')
-           or os.environ.get('DEEPSEEK_API_KEY') or '')
-    if not key:
+    if not llm_config.has_text_key():
         return False, ('未配置 LLM API Key。探测器仍可自动生成配方（字段用启发式映射），'
-                       '如需 AI 语义映射请在 server/ai_worker/.env 设置 DASHSCOPE_API_KEY。')
+                       '如需 AI 语义映射请在 server/ai_worker/.env 设置 DASHSCOPE_API_KEY。'
+                       '（全项目唯一配置入口：server/llm_config.py）')
     return True, ''
 
 
 def _chat(system: str, user: str, timeout_s: float = 120) -> str:
     from openai import OpenAI
-    base = (os.environ.get('LLM_BASE_URL')
-            or os.environ.get('DASHSCOPE_BASE_URL')
-            or 'https://dashscope.aliyuncs.com/compatible-mode/v1')
-    key = (os.environ.get('LLM_API_KEY') or os.environ.get('DASHSCOPE_API_KEY')
-           or os.environ.get('DEEPSEEK_API_KEY'))
-    model = os.environ.get('LLM_TEXT_MODEL') or 'qwen-plus'
-    client = OpenAI(api_key=key, base_url=base.rstrip('/'), timeout=timeout_s, max_retries=0)
+    cfg = llm_config.text_config()
+    client = OpenAI(api_key=cfg['api_key'], base_url=cfg['base_url'].rstrip('/'),
+                    timeout=timeout_s, max_retries=0)
     resp = client.chat.completions.create(
-        model=model,
+        model=cfg['model'],
         messages=[{'role': 'system', 'content': system},
                   {'role': 'user', 'content': user}],
         temperature=0.1,

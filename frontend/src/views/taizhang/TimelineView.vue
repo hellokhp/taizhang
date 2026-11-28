@@ -7,7 +7,7 @@
    ================================================================ */
 import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ST, recMonth, openDetail, leadOpts, methodOpts } from '@/stores/taizhang/bid'
+import { ST, recMonth, openDetail, leadOpts, methodOpts, LEAD_UNASSIGNED } from '@/stores/taizhang/bid'
 import { RESULT_OPTS } from '@/lib/fields'
 import { canSee, isMasked, can } from '@/stores/common/perm'
 
@@ -23,7 +23,8 @@ function hit(r){
   const kw = f.kw.trim().toLowerCase();
   if(kw && ![r.projectName, r.bidNo, r.owner, r.winner, r.lead, r.remark, r.pkg]
     .some(v => String(v||'').toLowerCase().includes(kw))) return false;
-  if(f.lead && (r.lead||'') !== f.lead) return false;
+  if(f.lead === LEAD_UNASSIGNED && (r.lead||'').trim()) return false;
+  if(f.lead && f.lead !== LEAD_UNASSIGNED && (r.lead||'') !== f.lead) return false;
   if(f.result){
     const want = RESULT_MULTI[f.result] || [f.result];
     if(want.indexOf(r.result || '待开标') < 0) return false;
@@ -157,6 +158,7 @@ watch(() => route.query, applyQuery);
       <input type="search" placeholder="搜索项目 / 招标编号 / 业主 / 中标单位" style="width:240px;" v-model="f.kw">
       <select v-model="f.lead">
         <option value="">全部负责人</option>
+        <option :value="LEAD_UNASSIGNED">未指定</option>
         <option v-for="v in leadOpts" :key="v" :value="v">{{ v }}</option>
       </select>
       <select v-model="f.result">

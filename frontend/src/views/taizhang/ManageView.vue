@@ -6,7 +6,7 @@ import TableConfigDialog from '@/components/TableConfigDialog.vue'
 import { ST, S, leadOpts, methodOpts, filteredCnt, pageCnt, pagedRows,
   resetFilter, pickImportFile, exportXlsx, exportTemplate, openEdit,
   setQuickMonths, setPage, setPageSize, selPageAll, batchDelete,
-  openCfg, setRowHeight, setOnlyNoTime, setFund } from '@/stores/taizhang/bid'
+  openCfg, setRowHeight, setOnlyNoTime, setFund, LEAD_UNASSIGNED } from '@/stores/taizhang/bid'
 import { RESULT_OPTS } from '@/lib/fields'
 import { fundLabel } from '@/lib/fund'
 import { can } from '@/stores/common/perm'
@@ -102,6 +102,7 @@ const visiblePages = computed(() => {
       <input type="search" id="fKw" placeholder="搜索项目 / 招标编号 / 业主 / 中标单位" style="width:260px;" v-model="ST.f.kw">
       <select v-model="ST.f.lead">
         <option value="">全部负责人</option>
+        <option :value="LEAD_UNASSIGNED">未指定</option>
         <option v-for="v in leadOpts" :key="v" :value="v">{{ v }}</option>
       </select>
       <select v-model="ST.f.result">

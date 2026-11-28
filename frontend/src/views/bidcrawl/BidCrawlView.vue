@@ -483,6 +483,25 @@ const pageNo = ref(1);
 const itemsWrap = ref(null);
 const f = reactive({platform:'', q:'', status:''});
 const itemsLoading = ref(false);
+const dedupeBusy = ref(false);
+
+/* 按招标编号/规范化标题清理重复：先预览，确认后再写库（后端会先备份待删行） */
+async function cleanDuplicates(){
+  dedupeBusy.value = true;
+  try{
+    const out = await api('/api/bidcrawl/items/dedupe', {method:'POST', body:'{}'});
+    if(!out.dup_rows){ toast('没有发现重复项'); return; }
+    const msg = '发现 ' + out.dup_groups + ' 组重复、冗余 ' + out.dup_rows + ' 条。\n'
+      + '将按招标编号/规范化标题合并，保留最早一条；待删行先备份。\n确认执行清理？';
+    if(!confirm(msg)) return;
+    const r = await api('/api/bidcrawl/items/dedupe', {
+      method:'POST', body: JSON.stringify({apply:true, platform_id: f.platform || ''})
+    });
+    toast('已清理 ' + r.deleted + ' 条重复' + (r.backup ? '，已备份' : ''));
+    loadItems(true);
+  }catch(e){ toast(e.message || '清理失败'); }
+  finally{ dedupeBusy.value = false; }
+}
 
 async function loadItems(reset){
   if(reset) pageNo.value = 1;
@@ -1065,6 +1084,8 @@ onUnmounted(() => { clearInterval(timer); });
         </select>
         <input type="search" v-model="f.q" placeholder="搜索标题 / 采购人" style="width:240px;" @keyup.enter="loadItems(true)">
         <button class="btn ghost" @click="loadItems(true)">查询</button>
+        <button v-if="canManage" class="btn ghost" :disabled="dedupeBusy" :title="'按招标编号/标题去重，保留最早一条并先备份待删行'"
+          @click="cleanDuplicates()">{{ dedupeBusy ? '清理中…' : '清理重复' }}</button>
         <span class="cnt">共 {{ itemTotal }} 条</span>
       </div>
       <div v-if="lastEnrolled" style="display:flex;align-items:center;gap:10px;margin:8px 0;

@@ -25,6 +25,7 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 from . import jobs, runner, scheduler
+from .. import llm_config
 from ..shared_config import pg_password
 
 log = logging.getLogger('taizhang.bidcrawl.worker')
@@ -38,13 +39,7 @@ SCHED_TICK = int(os.environ.get('BID_SCHED_TICK', '30'))
 
 
 def _safe_error(msg: str) -> str:
-    s = str(msg or '')[:1500]
-    for secret in (pg_password(),
-                   os.environ.get('LLM_API_KEY', ''),
-                   os.environ.get('DEEPSEEK_API_KEY', ''),
-                   os.environ.get('DASHSCOPE_API_KEY', '')):
-        if secret and len(secret) > 4:
-            s = s.replace(secret, '***')
+    s = llm_config.mask_secrets(msg, extra=(pg_password(),), limit=1500)
     return '\n'.join(s.splitlines()[:8])
 
 

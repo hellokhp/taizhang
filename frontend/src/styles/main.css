@@ -1198,8 +1198,8 @@ input:disabled,select:disabled,textarea:disabled{background:#F5F7FA;color:var(--
 .hd-tab.k-pay{--c:var(--warn);}
 .hd-tab.k-refund{--c:var(--lose);}
 /* 关注级（信息缺失 / 待补金额 / 保函到期）：金色，弱于紧急 */
-.hd-tab.k-info,.hd-tab.k-amount,.hd-tab.k-guar{--c:#C8A94E;min-width:96px;}
-.hd-tab.k-info b,.hd-tab.k-amount b,.hd-tab.k-guar b{font-size:16px;}
+.hd-tab.k-nolead,.hd-tab.k-info,.hd-tab.k-amount,.hd-tab.k-guar{--c:#C8A94E;min-width:96px;}
+.hd-tab.k-nolead b,.hd-tab.k-info b,.hd-tab.k-amount b,.hd-tab.k-guar b{font-size:16px;}
 /* 「关注」分组分隔线 */
 .hd-sep{
   align-self:center;padding:0 2px 0 8px;margin-left:2px;border-left:1px dashed var(--line);
@@ -1231,7 +1231,7 @@ input:disabled,select:disabled,textarea:disabled{background:#F5F7FA;color:var(--
 .hd-tag.k-bidfile{background:var(--win-l);color:var(--win-d);border-color:#F5D3CF;}
 .hd-tag.k-pay{background:var(--warn-l);color:var(--warn);border-color:#F2E2C2;}
 .hd-tag.k-refund{background:var(--lose-l);color:var(--lose);border-color:#D8ECE2;}
-.hd-tag.k-info,.hd-tag.k-amount,.hd-tag.k-guar{background:#FBF3DE;color:#9A7B23;border-color:#EFE2BD;}
+.hd-tag.k-nolead,.hd-tag.k-info,.hd-tag.k-amount,.hd-tag.k-guar{background:#FBF3DE;color:#9A7B23;border-color:#EFE2BD;}
 
 .hd-name{color:var(--txt);cursor:pointer;font-weight:500;transition:color .15s var(--ease);}
 .hd-name:hover{color:var(--gold-d);text-decoration:underline;}

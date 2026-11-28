@@ -1,14 +1,27 @@
-"""全局配置：从 .env 读取，所有可调参数集中在这里。"""
+"""开标汇总配置：业务参数集中在这里。
+
+模型密钥 / 供应商 / base_url / 默认模型统一由 ``server/llm_config.py`` 提供；
+本文件不再自带一份 provider 表，也不再单独 load_dotenv，避免两处配置互相打架。
+"""
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from dotenv import load_dotenv
-
 ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(ROOT / ".env", override=False)
+
+# bidsummary 既可作为 server.ai_worker.bidsummary 导入，也可能被直接加进 sys.path
+# 当顶层包使用；两种情况都要能找到项目根下的统一配置模块。
+_PROJECT_ROOT = Path(__file__).resolve().parents[3]
+if str(_PROJECT_ROOT) not in sys.path:
+    sys.path.append(str(_PROJECT_ROOT))
+from server import llm_config                                   # noqa: E402
+
+ProviderSpec = llm_config.ProviderSpec
+PROVIDERS = llm_config.PROVIDERS
+_resolve = llm_config.resolve
 
 
 def _i(name: str, default: int) -> int:
@@ -26,83 +39,9 @@ def _f(name: str, default: float) -> float:
 
 
 @dataclass
-class ProviderSpec:
-    """一个 OpenAI 兼容供应商的预设。切换模型只需在 .env 设 LLM_PROVIDER。"""
-    label: str
-    base_url: str
-    api_key_env: str
-    default_text_model: str
-    default_vision_model: str | None   # None = 该供应商无视觉能力
-    supports_vision: bool
-    note: str = ""
-
-
-# ------------------------------------------------------------------ 供应商预设
-# 新增 / 调整供应商只改这里；其余代码全部走 OpenAI 兼容协议，无需改动。
-PROVIDERS = {
-    "dashscope": ProviderSpec(
-        "阿里云百炼 / 通义千问",
-        "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        "DASHSCOPE_API_KEY",
-        "qwen-plus",
-        "qwen3-vl-plus",
-        True,
-    ),
-    "deepseek": ProviderSpec(
-        "DeepSeek（纯文本，无视觉）",
-        "https://api.deepseek.com/v1",
-        "DEEPSEEK_API_KEY",
-        "deepseek-chat",
-        None,
-        False,
-        "DeepSeek 无视觉模型；公示截图识别 / 扫描页转写需另设 LLM_VISION_PROVIDER=dashscope",
-    ),
-    "openai": ProviderSpec(
-        "OpenAI",
-        "https://api.openai.com/v1",
-        "OPENAI_API_KEY",
-        "gpt-4o",
-        "gpt-4o",
-        True,
-    ),
-    "workbuddy": ProviderSpec(
-        "WorkBuddy 大模型代理",
-        "",  # 需显式填 LLM_BASE_URL
-        "WORKBUDDY_API_KEY",
-        "",  # 需显式填 LLM_TEXT_MODEL
-        None,
-        False,
-        "需显式设置 LLM_BASE_URL / LLM_TEXT_MODEL / WORKBUDDY_API_KEY",
-    ),
-}
-
-
-def _spec(name: str | None) -> ProviderSpec:
-    name = (name or "dashscope").strip().lower()
-    if name in PROVIDERS:
-        return PROVIDERS[name]
-    # 未知名称视为 custom：全部从显式 env 读取
-    return ProviderSpec(name or "custom", "", "LLM_API_KEY", "", None, False)
-
-
-def _resolve(provider_name: str | None, *, vision: bool):
-    spec = _spec(provider_name)
-    if vision:
-        base_url = os.getenv("LLM_VISION_BASE_URL") or spec.base_url
-        api_key = os.getenv("LLM_VISION_API_KEY") or os.getenv(spec.api_key_env) or ""
-        model = os.getenv("LLM_VISION_MODEL") or spec.default_vision_model or ""
-    else:
-        # LLM_BASE_URL 优先；兼容旧 DASHSCOPE_BASE_URL；最后回落到预设 base
-        base_url = os.getenv("LLM_BASE_URL") or os.getenv("DASHSCOPE_BASE_URL") or spec.base_url
-        api_key = os.getenv("LLM_API_KEY") or os.getenv(spec.api_key_env) or ""
-        model = os.getenv("LLM_TEXT_MODEL") or spec.default_text_model or ""
-    return base_url, api_key, model
-
-
-@dataclass
 class Config:
     # ---- 模型供应商（切换只需改这两个 env）----
-    text_provider: str = field(default_factory=lambda: os.getenv("LLM_PROVIDER", "dashscope"))
+    text_provider: str = field(default_factory=lambda: llm_config.provider('text'))
     vision_provider: str | None = field(default_factory=lambda: os.getenv("LLM_VISION_PROVIDER"))
 
     # 解析后的连接参数（__post_init__ 填充）

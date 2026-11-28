@@ -6,8 +6,25 @@ import { toLocalDT, fromLocalDT } from '@/lib/format'
 import { can, canSee, canWrite, fieldMode } from '@/stores/common/perm'
 import { auth } from '@/stores/common/auth'
 import { api } from '@/api/client'
+import EnrichDialog from '@/components/EnrichDialog.vue'
 
 const canEdit = computed(() => can('bid.edit'));
+const canEnrich = computed(() => can('bid.enrich') && can('bid.edit'));
+const enrichOpen = ref(false);
+/* 解析回填成功后：同步草稿与快照（避免误判「未保存」或重复提交），同时刷新列表行 */
+function onEnrichApplied({values, project}){
+  Object.keys(values).forEach(k => {
+    const v = values[k];
+    draft[k] = (['deadline','openTime'].indexOf(k) >= 0 && v && String(v).indexOf('T') < 0)
+      ? toLocalDT(v) : v;
+  });
+  if(dlg.base) Object.assign(dlg.base, values);
+  baseSnap = JSON.stringify(draft);
+  const i = ST.rows.findIndex(x => String(x.id) === String(dlg.id));
+  if(i >= 0) ST.rows[i] = Object.assign({}, ST.rows[i], project);
+  enrichOpen = false;
+}
+
 const canDel = computed(() => can('bid.delete'));
 const isAdmin = computed(() => !!(auth.user && auth.user.isAdmin));
 /* 标书状态的时间记录点由系统维护：表单里默认只读，管理员可修正 */
@@ -217,6 +234,7 @@ const updatedInfo = computed(() => {
         <div v-else class="bid-files empty">标书文件：保存标段后，重新打开本窗口即可上传。</div>
       </div>
       <div class="dlg-f">
+        <button class="btn" style="margin-right:6px" v-if="dlg.id && canEnrich" @click="enrichOpen = true">完善项目信息</button>
         <button class="btn danger" style="margin-right:auto" v-if="dlg.id && canDel" @click="removeRow(dlg.id)">删除此条</button>
         <span v-if="updatedInfo" style="font-size:11px;color:var(--sub);align-self:center;margin:0 6px">{{ updatedInfo }}</span>
         <button class="btn" @click="attemptClose()">取消</button>
@@ -253,4 +271,6 @@ const updatedInfo = computed(() => {
       </div>
     </div>
   </div>
+  <EnrichDialog :open="enrichOpen" :rid="dlg.id || ''" :title="draft.projectName || ''"
+    @close="enrichOpen = false" @applied="onEnrichApplied" />
 </template>

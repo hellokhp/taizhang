@@ -88,6 +88,11 @@ ALTER TABLE bid_item ADD COLUMN IF NOT EXISTS detail jsonb;
 COMMENT ON COLUMN bid_item.detail IS
   '详情解析扩展字段：招标编号/代理机构/联系方式/资质要求/工期/中标人数量 + ai 审计信息';
 
+-- 内容去重指纹：招标编号优先、规范化标题兜底；同平台内相同指纹只保留一条。
+-- 不建唯一索引：存量重复由 `cli dedupe --apply` 清理，避免旧库 init 直接失败。
+ALTER TABLE bid_item ADD COLUMN IF NOT EXISTS dedupe_hash char(40);
+CREATE INDEX IF NOT EXISTS idx_bid_item_dedupe ON bid_item(platform_id, dedupe_hash);
+
 -- 详情正文 AI 抽取结果缓存：同一份正文只调用一次模型
 CREATE TABLE IF NOT EXISTS bid_detail_ai (
   cache_key     char(40) PRIMARY KEY,       -- sha1(platform_id + prompt_ver + 清洗后正文)
@@ -430,3 +435,16 @@ FROM (VALUES
   ('bidder_limit', '中标人数量', 10)
 ) AS v(field_key, alias, sort_no)
 ON CONFLICT (field_key, alias, scope) DO NOTHING;
+
+-- ---------------------------------------------------------------- 完善项目信息
+-- 只记「谁、对哪个标段、用什么来源、回填了哪些字段」；
+-- 上传的招标文件/图片是一次性的：解析完即从临时目录删除，本表不保存文件。
+CREATE TABLE IF NOT EXISTS bid_enrich_log (
+  id         BIGSERIAL PRIMARY KEY,
+  rid        TEXT NOT NULL,
+  username   TEXT NOT NULL,
+  source     TEXT DEFAULT '',
+  fields     JSONB DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_bid_enrich_log_rid ON bid_enrich_log(rid, created_at DESC);
